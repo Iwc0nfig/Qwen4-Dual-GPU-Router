@@ -38,10 +38,6 @@ with routing that keeps each conversation on the GPU that already holds its prom
 </tr>
 </table>
 
-> [!NOTE]
-> **Callers change nothing.** Clients keep `http://192.168.0.25:8081/v1` and can keep sending the old model name
-> `qwen3.8-flash-next`, because llama-server ignores the name. Both were verified on the live server on 2026-12-11.
-
 ---
 
 ## 🧱 Architecture
