@@ -1,0 +1,21 @@
+[Unit]
+Description=Qwen4 router :8081 -> qwen4-gpu0 :8091 + qwen4-gpu1 :8092
+After=network-online.target qwen4-gpu0.service qwen4-gpu1.service
+# Starting the router also starts both GPU instances.
+Wants=network-online.target qwen4-gpu0.service qwen4-gpu1.service
+# qwen38flash also listens on :8081.
+Conflicts=qwen38flash.service
+
+[Service]
+User=wheels
+# EnvironmentFile=/etc/llama-qwen.env   # the same file as the GPU units, once they require LLAMA_API_KEY
+# One process only: the router keeps its routing state in memory.
+ExecStart=/home/wheels/qwen4/.venv/bin/python /home/wheels/qwen4/qwen4_router.py \
+  --host 0.0.0.0 --port 8081 \
+  --backend http://127.0.0.1:8091 \
+  --backend http://127.0.0.1:8092
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

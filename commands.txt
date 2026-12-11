@@ -1,0 +1,45 @@
+#status
+systemctl status qwen4-router qwen4-gpu0 qwen4-gpu1
+curl -s http://127.0.0.1:8081/health
+nvidia-smi
+
+
+
+#stop and start both GPUs (the router stays up; :8081 answers 503 until a GPU has loaded, ~1 min)
+sudo systemctl stop qwen4-gpu0 qwen4-gpu1
+sudo systemctl start qwen4-gpu0 qwen4-gpu1
+sudo systemctl restart qwen4-gpu0 qwen4-gpu1
+
+
+
+#stop and start everything (router + both GPUs)
+sudo systemctl stop qwen4-router qwen4-gpu0 qwen4-gpu1
+sudo systemctl start qwen4-gpu0 qwen4-gpu1 qwen4-router
+
+
+
+#one GPU only (the other one keeps serving :8081)
+sudo systemctl stop qwen4-gpu0
+sudo systemctl start qwen4-gpu0
+sudo systemctl restart qwen4-gpu0
+sudo systemctl stop qwen4-gpu1
+sudo systemctl start qwen4-gpu1
+sudo systemctl restart qwen4-gpu1
+
+
+
+#logs
+journalctl -u qwen4-router -f
+journalctl -u qwen4-gpu0 -f
+journalctl -u qwen4-gpu1 -f
+
+
+
+#change a GPU's settings (e.g. --n-cpu-moe, -c)
+sudo nano /etc/systemd/system/qwen4-gpu0.service
+sudo systemctl daemon-reload && sudo systemctl restart qwen4-gpu0
+
+
+
+#after copying a new qwen4_router.py to ~/qwen4
+sudo systemctl restart qwen4-router

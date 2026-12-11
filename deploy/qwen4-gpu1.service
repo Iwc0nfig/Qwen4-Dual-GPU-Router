@@ -1,0 +1,41 @@
+[Unit]
+Description=Qwen4-35B-A3B on GPU 1 (RTX 4000 SFF Ada 20 GB), llama-server :8092
+After=network-online.target
+Wants=network-online.target
+# Qwen 3.8 needs both GPUs' memory: starting one setup stops the other.
+Conflicts=qwen38flash.service
+
+[Service]
+User=wheels
+Environment=LD_LIBRARY_PATH=/usr/local/cuda/lib64
+# Number GPUs like nvidia-smi does. Check `nvidia-smi -L`: index 1 must be the RTX 4000 SFF Ada.
+Environment=CUDA_DEVICE_ORDER=PCI_BUS_ID
+Environment=CUDA_VISIBLE_DEVICES=1
+# vCPUs 5-14 for this instance's 10 threads (it keeps twice the expert layers in RAM that qwen4-gpu0 does),
+# 0-4 for qwen4-gpu0, 15 for the router and the OS.
+CPUAffinity=5-14
+# EnvironmentFile=/etc/llama-qwen.env   # add if the server should require LLAMA_API_KEY
+# --n-cpu-moe 20: the experts of layers 0-19 stay in RAM (the whole model does not fit in 20 GB next to the KV
+# cache). Each layer moved to RAM frees ~440 MB; raise it by 2 if this card runs out of memory.
+# -c 327680 -np 4 -b 4096 -ub 1024: same as qwen4-gpu0. Measured 2026-12-11: 19,208 of 20,475 MiB used after a
+# smoke run with an image; the 10 extra expert layers in RAM make up for this card's ~4 GB less VRAM.
+ExecStart=/home/wheels/llama.cpp-qwen4/build/bin/llama-server \
+  -m /home/wheels/models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf \
+  --mmproj /home/wheels/models/qwen4-35b-a3b/mmproj-Qwen4-35B-A3B-Q8_0.gguf \
+  --alias qwen4-35b-a3b \
+  --jinja \
+  --fit off -ngl 999 --n-cpu-moe 20 -ot "per_layer_token_embd=CPU" \
+  -c 327680 -np 4 --kv-unified -b 4096 -ub 1024 \
+  -fa on -ctk q8_0 -ctv q8_0 \
+  --threads 10 --threads-batch 10 \
+  --load-mode dio \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
+  --metrics \
+  --cache-ram 32768 \
+  --host 0.0.0.0 --port 8092
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

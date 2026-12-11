@@ -1,0 +1,40 @@
+[Unit]
+Description=Qwen4-35B-A3B on GPU 0 (RTX PRO 4000 Blackwell 24 GB), llama-server :8091
+After=network-online.target
+Wants=network-online.target
+# Qwen 3.8 needs both GPUs' memory: starting one setup stops the other.
+Conflicts=qwen38flash.service
+
+[Service]
+User=wheels
+Environment=LD_LIBRARY_PATH=/usr/local/cuda/lib64
+# Number GPUs like nvidia-smi does. Check `nvidia-smi -L`: index 0 must be the RTX PRO 4000 Blackwell.
+Environment=CUDA_DEVICE_ORDER=PCI_BUS_ID
+Environment=CUDA_VISIBLE_DEVICES=0
+# vCPUs 0-4 for this instance's 5 threads, 5-14 for qwen4-gpu1, 15 for the router and the OS.
+CPUAffinity=0-4
+# EnvironmentFile=/etc/llama-qwen.env   # add if the server should require LLAMA_API_KEY
+# --n-cpu-moe 10: the experts of layers 0-9 stay in RAM (the whole model does not fit in 24 GB next to the KV
+# cache). Each layer moved to RAM frees ~440 MB; raise it if an image or a long prompt runs out of memory.
+# -c 327680 -np 4 -b 4096 -ub 1024: measured 2026-12-11: 23,640 of 24,467 MiB used after a smoke run with an
+# image. The prompt compute buffer grows with -ub: -np 8 -ub 4096 needed 6.7 GiB for it and ran out of memory.
+ExecStart=/home/wheels/llama.cpp-qwen4/build/bin/llama-server \
+  -m /home/wheels/models/qwen4-35b-a3b/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf \
+  --mmproj /home/wheels/models/qwen4-35b-a3b/mmproj-Qwen4-35B-A3B-Q8_0.gguf \
+  --alias qwen4-35b-a3b \
+  --jinja \
+  --fit off -ngl 999 --n-cpu-moe 10 -ot "per_layer_token_embd=CPU" \
+  -c 327680 -np 4 --kv-unified -b 4096 -ub 1024 \
+  -fa on -ctk q8_0 -ctv q8_0 \
+  --threads 5 --threads-batch 5 \
+  --load-mode dio \
+  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
+  --metrics \
+  --cache-ram 32768 \
+  --host 0.0.0.0 --port 8091
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target
